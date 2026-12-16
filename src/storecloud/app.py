@@ -15,6 +15,7 @@ from pydantic import BaseModel
 from storecloud.config import Settings
 from storecloud.db import Database, Freezer
 from storecloud.maintenance import Approver
+from storecloud.rollouts import Rollout, RolloutBusy, Rollouts
 from storecloud.storeapi import Software, StoreApi, StoreApiError, http_client
 from storecloud.sync import sync_freezers
 
@@ -66,16 +67,45 @@ class DecisionOut(BaseModel):
     decided_at: datetime
 
 
+class RolloutIn(BaseModel):
+    version: str
+    freezer_ids: list[str] | None = None   # default: every freezer not on the version yet
+
+
+class RolloutFreezerOut(BaseModel):
+    freezer_id: str
+    state: str
+
+
+class RolloutOut(BaseModel):
+    id: int
+    version: str
+    state: Literal["running", "completed", "failed"]
+    created_at: datetime
+    finished_at: datetime | None
+    freezers: list[RolloutFreezerOut]
+
+
 def _utc(seconds: float) -> datetime:
     return datetime.fromtimestamp(seconds, UTC)
 
 
-class Worker:
-    """Background work, one pass every poll interval: read the freezers, decide maintenance requests."""
+def _rollout_out(rollout: Rollout) -> RolloutOut:
+    return RolloutOut(
+        id=rollout.id, version=rollout.version, state=rollout.state, created_at=_utc(rollout.created_at),
+        finished_at=_utc(rollout.finished_at) if rollout.finished_at is not None else None,
+        freezers=[RolloutFreezerOut(freezer_id=f.freezer_id, state=f.state) for f in rollout.freezers])
 
-    def __init__(self, api: StoreApi, db: Database, clock: Callable[[], float], interval: float):
+
+class Worker:
+    """Background work, one pass every poll interval: read the freezers, decide maintenance requests,
+    carry out software rollouts."""
+
+    def __init__(self, api: StoreApi, db: Database, clock: Callable[[], float], interval: float,
+                 rollouts: Rollouts):
         self.api, self.db, self.clock, self.interval = api, db, clock, interval
         self.approver = Approver(api, db, clock)
+        self.rollouts = rollouts
         self.store_name: str | None = None
         self.last_sync: float | None = None
         self.error: str | None = None
@@ -88,6 +118,7 @@ class Worker:
                 self.store_name = self.api.store().name
             sync_freezers(self.api, self.db)
             self.approver.run_once()
+            self.rollouts.advance(self.api)
             self.last_sync, self.error = self.clock(), None
         except Exception as error:  # noqa: BLE001 - the loop must survive any failed pass
             self.error = str(error)
@@ -115,7 +146,8 @@ def create_app(settings: Settings | None = None, store_api: StoreApi | None = No
     settings = settings or Settings()
     api = store_api or StoreApi(http_client(settings.store_api_url, settings.store_api_token))
     db = Database(settings.database_url)
-    worker = Worker(api, db, clock, settings.poll_interval_seconds)
+    rollouts = Rollouts(clock)
+    worker = Worker(api, db, clock, settings.poll_interval_seconds, rollouts)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -184,6 +216,41 @@ def create_app(settings: Settings | None = None, store_api: StoreApi | None = No
             return api.software()
         except StoreApiError as error:
             raise HTTPException(502, str(error)) from error
+
+    @app.post("/rollouts", status_code=201)
+    def start_rollout(body: RolloutIn) -> RolloutOut:
+        """Brings the chosen freezers (default: those not on the version) to the version, in the background."""
+        try:
+            installable = {s.version for s in api.software()}
+            freezers = api.freezers()
+        except StoreApiError as error:
+            raise HTTPException(502, str(error)) from error
+        if body.version not in installable:
+            raise HTTPException(404, f"software {body.version} is not installable")
+        if body.freezer_ids is None:
+            freezer_ids = [f.id for f in freezers if f.software_version != body.version]
+        else:
+            known = {f.id for f in freezers}
+            unknown = [fid for fid in body.freezer_ids if fid not in known]
+            if unknown or len(set(body.freezer_ids)) != len(body.freezer_ids):
+                raise HTTPException(422, f"unknown or repeated freezers: {unknown or body.freezer_ids}")
+            freezer_ids = body.freezer_ids
+        try:
+            return _rollout_out(rollouts.start(body.version, freezer_ids))
+        except RolloutBusy as error:
+            raise HTTPException(409, str(error)) from error
+
+    @app.get("/rollouts")
+    def list_rollouts() -> list[RolloutOut]:
+        """Newest first."""
+        return [_rollout_out(r) for r in rollouts.all()]
+
+    @app.get("/rollouts/{rollout_id}")
+    def get_rollout(rollout_id: int) -> RolloutOut:
+        rollout = rollouts.get(rollout_id)
+        if rollout is None:
+            raise HTTPException(404, "unknown rollout")
+        return _rollout_out(rollout)
 
     @app.get("/maintenance-requests")
     def maintenance_requests(limit: int = Query(50, ge=1, le=500)) -> list[DecisionOut]:
