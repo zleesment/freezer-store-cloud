@@ -66,6 +66,11 @@ written.
 | `ALARM_ABOVE_C` | `-15` | Warmer than this is an alarm |
 | `DEFROST_ALARM_ABOVE_C` | `0` | The alarm limit while a freezer defrosts |
 
+Maintenance requests are approved only when the technician pass is good: signed by the
+service desk's key from the store API, for this store, unexpired and naming a technician,
+and the requested value is within the freezer manual's limits. Anything else is rejected
+with the reason recorded. Unsigned passes are never accepted.
+
 Keep the SQLite database on local storage. Write-ahead logging (WAL) lets the
 background worker commit a sync while the dashboard reads the previous snapshot.
 Keep the `-wal` and `-shm` files alongside the database while it is open.
