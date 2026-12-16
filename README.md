@@ -1,8 +1,8 @@
 # Store cloud
 
 The cloud service of one store. It watches the store's ten freezers, keeps their
-temperature history, decides maintenance requests from service technicians and shows
-it all on a dashboard.
+temperature history, decides maintenance requests from service technicians, rolls out
+software to them and shows it all on a dashboard.
 
 The freezers are reached through the **store API** (`docs/store-api.md`). The service
 calls that API; nothing needs to reach the service from outside, so it runs on your

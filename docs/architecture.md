@@ -22,6 +22,7 @@ except its own users, so it can run on a laptop.
 | `db.py` | Tables and `Database`, the only code that touches SQLAlchemy sessions. |
 | `sync.py` | Copies freezer states and new readings from the store API to the database. |
 | `maintenance.py` | Decides pending maintenance requests: checks the technician pass and the request. |
+| `rollouts.py` | `Rollouts`: software rollouts kept in memory; sends installs and follows them in the store API. |
 | `app.py` | `create_app`, the HTTP API, the dashboard and `Worker`, the background loop. |
 | `static/index.html` | The dashboard: one page that reads the HTTP API. |
 | `fakestore/world.py` | `FakeStore`: the ten freezers and their behaviour. |
@@ -36,6 +37,8 @@ Every `POLL_INTERVAL_SECONDS` the `Worker` does one pass:
    If a fetch fails, the previous snapshot stays intact.
 2. `Approver.run_once`: fetch the pending maintenance requests, decide each one,
    send the decision to the store API and record it.
+3. `Rollouts.advance`: send the install for each pending freezer of the running rollout,
+   then copy each sent install's state from the store API into the rollout.
 
 A failed pass is logged and shown as `sync_error` in `GET /summary`; the next pass
 tries again.
@@ -55,6 +58,9 @@ defrost warms it a little. Both are computed when the API is asked.
 | `GET /freezers/{id}/readings?limit=` | Readings, newest first |
 | `GET /summary` | Counts, software versions in use, time and error of the last pass |
 | `GET /software` | Installable software, as listed by the store API |
+| `POST /rollouts` | Starts a rollout `{version, freezer_ids?}`: `201`; `404` version not installable, `422` unknown freezer, `409` another rollout running |
+| `GET /rollouts` | Rollouts, newest first |
+| `GET /rollouts/{id}` | One rollout with the state of every freezer |
 | `GET /maintenance-requests?limit=` | Decided maintenance requests, newest first |
 | `GET /` | Dashboard |
 
