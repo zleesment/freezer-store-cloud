@@ -95,8 +95,8 @@ class Rollouts:
         try:
             install = api.install(progress.freezer_id, rollout.version)
         except StoreApiError as error:
-            if error.code == "install_in_progress":
-                return                                   # busy with something else: try again next pass
+            if error.code in ("install_in_progress", "unreachable"):
+                return                                   # busy or store unreachable: try again next pass
             if error.code == "already_installed":
                 progress.state = INSTALLED                # it runs the version already
             else:
