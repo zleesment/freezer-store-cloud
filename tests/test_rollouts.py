@@ -62,6 +62,16 @@ def test_pending_freezer_is_left_for_next_pass_when_store_is_busy(rollouts, api,
     assert states(rollouts.get(rollout.id)) == {"frys-01": PENDING}
 
 
+def test_unreachable_store_leaves_freezer_pending_for_next_pass(rollouts, api, timed_store, monkeypatch):
+    def unreachable(freezer_id, version):
+        raise StoreApiError(0, "unreachable", "store API cannot be reached")
+    monkeypatch.setattr(api, "install", unreachable)
+    rollout = rollouts.start("2.0.0", ["frys-01"])
+    rollouts.advance(api)
+    assert states(rollouts.get(rollout.id)) == {"frys-01": PENDING}
+    assert rollouts.get(rollout.id).state == RUNNING
+
+
 def test_already_installed_counts_as_installed(rollouts, api, timed_store):
     rollout = rollouts.start("1.4.2", ["frys-01"])
     rollouts.advance(api)

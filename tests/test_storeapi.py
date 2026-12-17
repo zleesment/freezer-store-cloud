@@ -43,3 +43,17 @@ def test_maintenance_request_round_trip(api, store):
     with pytest.raises(StoreApiError) as error:
         api.decide(request.id, "approve")
     assert error.value.code == "already_decided"
+
+
+def test_unreachable_store_api_is_a_store_api_error():
+    import socket
+
+    from storecloud.storeapi import StoreApi, http_client
+
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]   # nothing listens on it once the socket is closed
+    api = StoreApi(http_client(f"http://127.0.0.1:{port}/api/v1/stores/x", "token"))
+    with pytest.raises(StoreApiError) as error:
+        api.freezers()
+    assert (error.value.status, error.value.code) == (0, "unreachable")

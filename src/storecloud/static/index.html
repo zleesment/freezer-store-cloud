@@ -30,6 +30,7 @@
        text-transform: uppercase; color: var(--mist); }
   main { padding: 0 24px 40px; max-width: 1200px; margin: 0 auto; }
   .muted { color: var(--mist); }
+  footer { max-width: 1200px; margin: 0 auto; padding: 0 24px 24px; font: 12px var(--mono); }
   .num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 
   /* Figures: one row of key numbers */
@@ -72,6 +73,9 @@
   .banner.bad { border-color: var(--hot); color: var(--hot); }
   tr.pick { cursor: pointer; } tr.pick:hover td { background: #1a3150; }
   tr.picked td { background: #1a3150; }
+  nav.nav { margin-left: auto; }
+  nav.nav a { color: var(--ice); text-decoration: none; font-weight: 600; }
+  nav.nav a:hover, nav.nav a:focus { text-decoration: underline; }
 
   /* Rollouts: version list, form and freezer states */
   .versions { display: flex; gap: 10px; flex-wrap: wrap; }
@@ -108,6 +112,7 @@
 <header>
   <h1><span id="store">Store</span> · freezers</h1>
   <span class="muted" id="synced"></span>
+  <nav class="nav"><a href="/energy">Energy →</a></nav>
 </header>
 <main>
   <div class="banner" id="error" hidden></div>
@@ -141,6 +146,7 @@
   <h2>Maintenance requests</h2>
   <div id="maintenance"></div>
 </main>
+<footer class="muted" id="version"></footer>
 <script>
 const el = (tag, cls, text) => {
   const node = document.createElement(tag);
@@ -201,6 +207,7 @@ async function refresh() {
     const [summary, freezers, decisions] = await Promise.all(
       ["/summary", "/freezers", "/maintenance-requests?limit=15"].map(u => fetch(u).then(r => r.json())));
     document.getElementById("store").textContent = summary.store || "Store";
+    document.getElementById("version").textContent = "Store cloud " + summary.version;
     document.getElementById("synced").textContent =
       summary.last_sync ? "read from the store at " + clock(summary.last_sync) : "waiting for the store…";
     const error = document.getElementById("error");

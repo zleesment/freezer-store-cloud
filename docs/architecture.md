@@ -22,9 +22,11 @@ except its own users, so it can run on a laptop.
 | `db.py` | Tables and `Database`, the only code that touches SQLAlchemy sessions. |
 | `sync.py` | Copies freezer states and new readings from the store API to the database. |
 | `maintenance.py` | Decides pending maintenance requests: verifies the technician pass against the store's key (signature, issuer, audience, expiry, technician) and checks the action and its value against the freezer manual's limits. |
+| `energy.py` | Sums the store's hourly energy rows per freezer and per hour, and finds the freezer with the most door openings. |
 | `rollouts.py` | `Rollouts`: software rollouts kept in memory; sends installs and follows them in the store API. |
 | `app.py` | `create_app`, the HTTP API, the dashboard and `Worker`, the background loop. |
 | `static/index.html` | The dashboard: one page that reads the HTTP API. |
+| `static/energy.html` | The energy screen (`docs/energy-screen.md`). |
 | `fakestore/world.py` | `FakeStore`: the ten freezers and their behaviour. |
 | `fakestore/app.py` | The store API served from a `FakeStore`; `in_process_api` for tests. |
 
@@ -63,13 +65,17 @@ defrost warms it a little. Both are computed when the API is asked.
 | `GET /freezers?status=online\|offline` | Freezers with status, temperature, setpoint, door, defrost, software version, alarm |
 | `GET /freezers/{id}` | One freezer |
 | `GET /freezers/{id}/readings?limit=` | Readings, newest first |
-| `GET /summary` | Counts, software versions in use, time and error of the last pass |
+| `GET /summary` | Counts, software versions in use, time and error of the last pass, and `version` of the service (read from the installed package metadata) |
+| `GET /api/energy?hours=` | Energy and door openings per freezer, hourly store series, outlier freezer (`hours` 1–168, default 24; `502` if the store API fails) |
 | `GET /software` | Installable software, as listed by the store API |
 | `POST /rollouts` | Starts a rollout `{version, freezer_ids?}`: `201`; `404` version not installable, `422` unknown freezer, `409` another rollout running |
 | `GET /rollouts` | Rollouts, newest first |
 | `GET /rollouts/{id}` | One rollout with the state of every freezer |
 | `GET /maintenance-requests?limit=` | Decided maintenance requests, newest first |
 | `GET /` | Dashboard |
+| `GET /energy` | Energy screen, linked from the dashboard |
+
+Both pages show the service version in a footer, read from `GET /summary`.
 
 ## The fake store
 

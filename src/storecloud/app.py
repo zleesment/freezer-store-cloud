@@ -5,6 +5,7 @@ import time
 from collections.abc import Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
+from importlib.metadata import version as package_version
 from pathlib import Path
 from typing import Any, Literal
 
@@ -14,6 +15,7 @@ from pydantic import BaseModel
 
 from storecloud.config import Settings
 from storecloud.db import Database, Freezer
+from storecloud.energy import EnergyReport, summarise
 from storecloud.maintenance import Approver
 from storecloud.rollouts import Rollout, RolloutBusy, Rollouts
 from storecloud.storeapi import Software, StoreApi, StoreApiError, http_client
@@ -22,6 +24,7 @@ from storecloud.sync import sync_freezers
 log = logging.getLogger(__name__)
 STATIC = Path(__file__).parent / "static"
 Status = Literal["online", "offline"]
+VERSION = package_version("storecloud")
 
 
 class FreezerOut(BaseModel):
@@ -54,6 +57,7 @@ class Summary(BaseModel):
     software: dict[str, int]          # software version -> number of freezers
     last_sync: datetime | None
     sync_error: str | None            # why the last read of the store API failed, if it did
+    version: str                      # version of this service
 
 
 class DecisionOut(BaseModel):
@@ -156,7 +160,7 @@ def create_app(settings: Settings | None = None, store_api: StoreApi | None = No
         yield
         worker.stop()
 
-    app = FastAPI(title="Store cloud", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="Store cloud", version=VERSION, lifespan=lifespan)
     app.state.db = db
     app.state.worker = worker
 
@@ -207,6 +211,7 @@ def create_app(settings: Settings | None = None, store_api: StoreApi | None = No
             store=worker.store_name, freezers=len(freezers), online=online, offline=len(freezers) - online,
             alarms=sum(f.alarm for f in freezers), software=software,
             last_sync=_utc(worker.last_sync) if worker.last_sync else None, sync_error=worker.error,
+            version=VERSION,
         )
 
     @app.get("/software")
@@ -252,6 +257,14 @@ def create_app(settings: Settings | None = None, store_api: StoreApi | None = No
             raise HTTPException(404, "unknown rollout")
         return _rollout_out(rollout)
 
+    @app.get("/api/energy")
+    def energy(hours: int = Query(24, ge=1, le=168)) -> EnergyReport:
+        """Energy use and door openings of the store over the last `hours` (store API `GET /energy`)."""
+        try:
+            return summarise(api.energy(hours), hours, [f.id for f in db.freezers()])
+        except StoreApiError as error:
+            raise HTTPException(502, str(error)) from error
+
     @app.get("/maintenance-requests")
     def maintenance_requests(limit: int = Query(50, ge=1, le=500)) -> list[DecisionOut]:
         """The maintenance requests this service decided, newest first."""
@@ -263,5 +276,9 @@ def create_app(settings: Settings | None = None, store_api: StoreApi | None = No
     @app.get("/", include_in_schema=False)
     def dashboard() -> FileResponse:
         return FileResponse(STATIC / "index.html")
+
+    @app.get("/energy", include_in_schema=False)
+    def energy_page() -> FileResponse:
+        return FileResponse(STATIC / "energy.html")
 
     return app

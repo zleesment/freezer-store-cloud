@@ -59,6 +59,7 @@ def test_summary(worker, client):
     assert (summary["store"], summary["freezers"], summary["online"], summary["offline"]) == ("Ica Teststad", 10, 10, 0)
     assert summary["software"] == {"1.4.2": 10}
     assert summary["last_sync"] is not None and summary["sync_error"] is None
+    assert summary["version"] == "0.2.0"
 
 
 def test_failed_pass_is_reported(worker, client, store):
@@ -74,3 +75,5 @@ def test_software_is_passed_through(client):
 def test_health_and_dashboard(client):
     assert client.get("/health").json() == {"status": "ok"}
     assert "<html" in client.get("/").text
+    assert 'id="version"' in client.get("/").text
+    assert 'id="version"' in client.get("/energy").text

@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Store cloud · energy</title>
+<style>
+  :root {
+    --night: #0d1b2a;
+    --panel: #14263a;
+    --line: #24405c;
+    --frost: #e6f1fa;
+    --mist: #8fa9c2;
+    --ice: #5ec8f2;
+    --ok: #57d9a3;
+    --warn: #f2b84b;
+    --hot: #ff6b5e;
+    --radius: 10px;
+    --gap: 16px;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--night); color: var(--frost); font: 15px/1.45 var(--sans); }
+  header { display: flex; align-items: baseline; gap: var(--gap); flex-wrap: wrap;
+           padding: 20px 24px; border-bottom: 1px solid var(--line); }
+  h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: .02em; }
+  h1 span { color: var(--ice); }
+  h2 { margin: 28px 0 12px; font-size: 12px; font-weight: 600; letter-spacing: .14em;
+       text-transform: uppercase; color: var(--mist); }
+  main { padding: 0 24px 40px; max-width: 1200px; margin: 0 auto; }
+  .muted { color: var(--mist); }
+  footer { max-width: 1200px; margin: 0 auto; padding: 0 24px 24px; font: 12px var(--mono); }
+  .num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+  header nav { margin-left: auto; }
+  header nav a { color: var(--ice); text-decoration: none; font-weight: 600; }
+  header nav a:hover, header nav a:focus { text-decoration: underline; }
+
+  .figures { display: flex; gap: var(--gap); flex-wrap: wrap; margin-top: 20px; }
+  .figure { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+            padding: 12px 18px; min-width: 120px; }
+  .figure b { display: block; font: 600 26px/1.1 var(--mono); }
+  .figure small { color: var(--mist); letter-spacing: .08em; text-transform: uppercase; font-size: 11px; }
+
+  .chart { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+           padding: 14px 16px; }
+  .chart svg { width: 100%; height: auto; display: block; }
+  .chart .axis { fill: var(--mist); font: 11px var(--mono); }
+  .chart .grid { stroke: var(--line); stroke-width: 1; }
+  .chart .line { fill: none; stroke: var(--ice); stroke-width: 2.5; stroke-linejoin: round; }
+  .chart .dot { fill: var(--ice); }
+
+  table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line);
+          border-radius: var(--radius); overflow: hidden; font-size: 14px; }
+  th { text-align: left; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--mist);
+       font-weight: 600; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+  td { padding: 9px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr:last-child td { border-bottom: 0; }
+  td.num { text-align: right; }
+  tr.outlier td { background: #3a2233; }
+  tr.outlier td:first-child { box-shadow: inset 4px 0 0 var(--hot); }
+  .tag { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: 11px;
+         font-weight: 600; letter-spacing: .06em; text-transform: uppercase; border: 1px solid currentColor;
+         color: var(--hot); }
+  .empty { padding: 18px; color: var(--mist); background: var(--panel); border: 1px dashed var(--line);
+           border-radius: var(--radius); }
+  .banner { margin-top: 20px; padding: 10px 14px; border: 1px solid var(--hot); color: var(--hot);
+            border-radius: var(--radius); }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; animation: none !important; }
+  }
+  @media (max-width: 640px) {
+    main { padding: 0 12px 32px; }
+    table { font-size: 13px; }
+    td, th { padding: 7px 8px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1><span>Store</span> · energy</h1>
+  <span class="muted" id="synced"></span>
+  <nav><a href="/">← Dashboard</a></nav>
+</header>
+<main>
+  <div class="banner" id="error" hidden></div>
+  <div class="figures" id="figures"></div>
+
+  <h2>Store energy, last 24 hours</h2>
+  <div class="chart" id="chart"></div>
+
+  <h2>Freezers</h2>
+  <div id="freezers"></div>
+</main>
+<footer class="muted" id="version"></footer>
+<script>
+const el = (tag, cls, text) => {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined) node.textContent = text;
+  return node;
+};
+const clock = iso => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+const NO_DATA = "\u2014";   // em dash: the freezer has no energy data in the window
+const kwh = value => value == null ? NO_DATA : Number(value).toFixed(1) + " kWh";
+const count = value => value == null ? NO_DATA : String(value);
+
+function figure(label, value) {
+  const box = el("div", "figure");
+  box.append(el("b", "", String(value)), el("small", "", label));
+  return box;
+}
+
+// Hourly store energy as an inline SVG line chart (no chart library needed).
+function chart(hourly) {
+  const box = document.createDocumentFragment();
+  if (!hourly.length) { box.append(el("div", "empty", "No hourly data yet.")); return box; }
+  const W = 960, H = 260, padL = 52, padR = 16, padT = 16, padB = 34;
+  const values = hourly.map(h => Number(h.energy_kwh));
+  const max = Math.max(...values, 0) * 1.1 || 1;
+  const x = i => padL + (hourly.length === 1 ? (W - padL - padR) / 2
+                       : i * (W - padL - padR) / (hourly.length - 1));
+  const y = v => padT + (H - padT - padB) * (1 - v / max);
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", "Store energy use per hour, kWh");
+  const node = (name, attrs, text) => {
+    const n = document.createElementNS(NS, name);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+    if (text !== undefined) n.textContent = text;
+    return n;
+  };
+  for (let t = 0; t <= 4; t++) {
+    const v = max * t / 4;
+    svg.append(node("line", { class: "grid", x1: padL, x2: W - padR, y1: y(v), y2: y(v) }));
+    svg.append(node("text", { class: "axis", x: padL - 8, y: y(v) + 4, "text-anchor": "end" }, v.toFixed(1)));
+  }
+  const step = Math.max(1, Math.ceil(hourly.length / 8));
+  hourly.forEach((h, i) => {
+    if (i % step === 0 || i === hourly.length - 1)
+      svg.append(node("text", { class: "axis", x: x(i), y: H - 10, "text-anchor": "middle" }, clock(h.hour)));
+  });
+  const points = values.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+  svg.append(node("polyline", { class: "line", points }));
+  values.forEach((v, i) => svg.append(node("circle", { class: "dot", cx: x(i), cy: y(v), r: 3 })));
+  box.append(svg);
+  return box;
+}
+
+function freezerTable(freezers, outlier) {
+  if (!freezers.length) return el("div", "empty", "No energy data for freezers yet.");
+  const table = el("table");
+  const head = el("tr");
+  ["Freezer", "Energy", "Door openings"].forEach((t, i) => {
+    const th = el("th", "", t);
+    if (i > 0) th.style.textAlign = "right";
+    head.append(th);
+  });
+  table.append(head);
+  for (const f of freezers) {
+    const isOutlier = f.freezer_id === outlier;
+    const row = el("tr", isOutlier ? "outlier" : "");
+    const name = el("td", "num", f.freezer_id);
+    name.style.textAlign = "left";
+    if (isOutlier) name.append(el("span", "tag", "highest"));
+    row.append(name, el("td", "num", kwh(f.energy_kwh)), el("td", "num", count(f.door_openings)));
+    table.append(row);
+  }
+  return table;
+}
+
+async function refresh() {
+  try {
+    const response = await fetch("/api/energy?hours=24");
+    if (!response.ok) throw new Error(String(response.status));
+    const data = await response.json();
+    const freezers = data.freezers || [];
+    const hourly = data.store_series || [];
+    const total = hourly.reduce((sum, h) => sum + Number(h.energy_kwh), 0);
+    const doors = freezers.reduce((sum, f) => sum + Number(f.door_openings || 0), 0);
+    document.getElementById("synced").textContent = "last " + data.hours + " hours";
+    document.getElementById("error").hidden = true;
+    document.getElementById("figures").replaceChildren(
+      figure("Energy, 24 h", kwh(total)), figure("Freezers", freezers.length), figure("Door openings", doors),
+      figure("Highest", data.outlier || NO_DATA));
+    document.getElementById("chart").replaceChildren(chart(hourly));
+    document.getElementById("freezers").replaceChildren(freezerTable(freezers, data.outlier));
+  } catch (problem) {
+    const error = document.getElementById("error");
+    error.hidden = false;
+    error.textContent = "Energy data is not available right now.";
+    document.getElementById("synced").textContent = "service not reachable";
+    document.getElementById("figures").replaceChildren();
+    document.getElementById("chart").replaceChildren();
+    document.getElementById("freezers").replaceChildren();
+  }
+}
+
+fetch("/summary").then(r => r.json()).then(s => {
+  document.getElementById("version").textContent = "Store cloud " + s.version;
+}).catch(() => {});
+
+refresh();
+setInterval(refresh, 30000);
+</script>
+</body>
+</html>
