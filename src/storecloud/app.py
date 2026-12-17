@@ -258,7 +258,7 @@ def create_app(settings: Settings | None = None, store_api: StoreApi | None = No
     def energy(hours: int = Query(24, ge=1, le=168)) -> EnergyReport:
         """Energy use and door openings of the store over the last `hours` (store API `GET /energy`)."""
         try:
-            return summarise(api.energy(hours), hours)
+            return summarise(api.energy(hours), hours, [f.id for f in db.freezers()])
         except StoreApiError as error:
             raise HTTPException(502, str(error)) from error
 
@@ -273,5 +273,9 @@ def create_app(settings: Settings | None = None, store_api: StoreApi | None = No
     @app.get("/", include_in_schema=False)
     def dashboard() -> FileResponse:
         return FileResponse(STATIC / "index.html")
+
+    @app.get("/energy", include_in_schema=False)
+    def energy_page() -> FileResponse:
+        return FileResponse(STATIC / "energy.html")
 
     return app

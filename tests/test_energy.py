@@ -92,3 +92,56 @@ def test_endpoint_reports_store_api_failure_as_502(clock):
 
 def test_version_is_0_2_0(app):
     assert app.version == "0.2.0"
+
+
+def test_freezer_without_rows_is_listed_with_no_values():
+    report = summarise([row("frys-01", H1, 1.0, 2)], 1, freezer_ids=["frys-01", "frys-02"])
+    silent = report.freezers[1]
+    assert (silent.freezer_id, silent.energy_kwh, silent.door_openings, silent.avg_temperature_c) == (
+        "frys-02", None, None, None)
+    assert report.outlier == "frys-01"
+
+
+def test_freezer_without_data_is_never_the_outlier():
+    assert summarise([], 1, freezer_ids=["frys-01"]).outlier is None
+
+
+def test_endpoint_lists_a_freezer_without_energy_rows(clock, store):
+    from fastapi.testclient import TestClient
+
+    from storecloud.app import create_app
+    from storecloud.config import Settings
+    from storecloud.fakestore.app import in_process_api
+
+    class Silent:
+        """The store API with no energy rows for frys-02."""
+
+        def __init__(self, api):
+            self.api = api
+
+        def __getattr__(self, name):
+            return getattr(self.api, name)
+
+        def energy(self, hours=24):
+            return [r for r in self.api.energy(hours) if r.freezer_id != "frys-02"]
+
+    app = create_app(Settings(_env_file=None, database_url="sqlite://"),
+                     store_api=Silent(in_process_api(store)), clock=clock, background=False)
+    with TestClient(app) as client:
+        client.app.state.worker.run_once()
+        freezers = {f["freezer_id"]: f for f in client.get("/api/energy").json()["freezers"]}
+    assert len(freezers) == 10
+    assert freezers["frys-02"]["energy_kwh"] is None
+    assert freezers["frys-02"]["door_openings"] is None
+    assert freezers["frys-09"]["energy_kwh"] is not None
+
+
+def test_energy_page_is_served(client):
+    response = client.get("/energy")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/html")
+    assert "energy" in response.text
+
+
+def test_dashboard_links_to_energy_page(client):
+    assert 'href="/energy"' in client.get("/").text

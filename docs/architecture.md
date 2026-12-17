@@ -26,7 +26,7 @@ except its own users, so it can run on a laptop.
 | `rollouts.py` | `Rollouts`: software rollouts kept in memory; sends installs and follows them in the store API. |
 | `app.py` | `create_app`, the HTTP API, the dashboard and `Worker`, the background loop. |
 | `static/index.html` | The dashboard: one page that reads the HTTP API. |
-| `static/energy.html` | Planned: the energy screen (`docs/energy-screen.md`). |
+| `static/energy.html` | The energy screen (`docs/energy-screen.md`). |
 | `fakestore/world.py` | `FakeStore`: the ten freezers and their behaviour. |
 | `fakestore/app.py` | The store API served from a `FakeStore`; `in_process_api` for tests. |
 
@@ -68,13 +68,12 @@ defrost warms it a little. Both are computed when the API is asked.
 | `GET /summary` | Counts, software versions in use, time and error of the last pass |
 | `GET /api/energy?hours=` | Energy and door openings per freezer, hourly store series, outlier freezer (`hours` 1–168, default 24; `502` if the store API fails) |
 | `GET /software` | Installable software, as listed by the store API |
-| `GET /api/energy` | Planned (not yet served): energy use and door openings of the last 24 hours, per freezer, the whole-store hourly series and the outlier freezer. See `docs/energy-screen.md` |
 | `POST /rollouts` | Starts a rollout `{version, freezer_ids?}`: `201`; `404` version not installable, `422` unknown freezer, `409` another rollout running |
 | `GET /rollouts` | Rollouts, newest first |
 | `GET /rollouts/{id}` | One rollout with the state of every freezer |
 | `GET /maintenance-requests?limit=` | Decided maintenance requests, newest first |
 | `GET /` | Dashboard |
-| `GET /energy` | Planned (not yet served): energy screen, linked from the dashboard |
+| `GET /energy` | Energy screen, linked from the dashboard |
 
 ## The fake store
 

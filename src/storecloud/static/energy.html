@@ -78,7 +78,7 @@
 </head>
 <body>
 <header>
-  <h1><span id="store">Store</span> · energy</h1>
+  <h1><span>Store</span> · energy</h1>
   <span class="muted" id="synced"></span>
   <nav><a href="/">← Dashboard</a></nav>
 </header>
@@ -100,7 +100,9 @@ const el = (tag, cls, text) => {
   return node;
 };
 const clock = iso => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-const kwh = value => Number(value).toFixed(1) + " kWh";
+const NO_DATA = "\u2014";   // em dash: the freezer has no energy data in the window
+const kwh = value => value == null ? NO_DATA : Number(value).toFixed(1) + " kWh";
+const count = value => value == null ? NO_DATA : String(value);
 
 function figure(label, value) {
   const box = el("div", "figure");
@@ -162,7 +164,7 @@ function freezerTable(freezers, outlier) {
     const name = el("td", "num", f.freezer_id);
     name.style.textAlign = "left";
     if (isOutlier) name.append(el("span", "tag", "highest"));
-    row.append(name, el("td", "num", kwh(f.energy_kwh)), el("td", "num", String(f.door_openings)));
+    row.append(name, el("td", "num", kwh(f.energy_kwh)), el("td", "num", count(f.door_openings)));
     table.append(row);
   }
   return table;
@@ -174,15 +176,14 @@ async function refresh() {
     if (!response.ok) throw new Error(String(response.status));
     const data = await response.json();
     const freezers = data.freezers || [];
-    const hourly = data.hourly || [];
+    const hourly = data.store_series || [];
     const total = hourly.reduce((sum, h) => sum + Number(h.energy_kwh), 0);
-    const doors = freezers.reduce((sum, f) => sum + Number(f.door_openings), 0);
-    document.getElementById("store").textContent = data.store || "Store";
-    document.getElementById("synced").textContent = "last 24 hours";
+    const doors = freezers.reduce((sum, f) => sum + Number(f.door_openings || 0), 0);
+    document.getElementById("synced").textContent = "last " + data.hours + " hours";
     document.getElementById("error").hidden = true;
     document.getElementById("figures").replaceChildren(
       figure("Energy, 24 h", kwh(total)), figure("Freezers", freezers.length), figure("Door openings", doors),
-      figure("Highest", data.outlier || "–"));
+      figure("Highest", data.outlier || NO_DATA));
     document.getElementById("chart").replaceChildren(chart(hourly));
     document.getElementById("freezers").replaceChildren(freezerTable(freezers, data.outlier));
   } catch (problem) {
@@ -190,6 +191,9 @@ async function refresh() {
     error.hidden = false;
     error.textContent = "Energy data is not available right now.";
     document.getElementById("synced").textContent = "service not reachable";
+    document.getElementById("figures").replaceChildren();
+    document.getElementById("chart").replaceChildren();
+    document.getElementById("freezers").replaceChildren();
   }
 }
 
