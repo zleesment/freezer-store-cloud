@@ -109,4 +109,5 @@ make acceptance`.
 
 - `docs/store-api.md`: the store API (fixed).
 - `docs/architecture.md`: how the service is built, its HTTP API, design rules.
+- `docs/energy-screen.md`: the planned energy screen (24-hour energy and door openings).
 - `docs/features/`: features asked for.
