@@ -84,7 +84,8 @@ class EnergyHour(BaseModel):
 
 
 class StoreApiError(Exception):
-    """The store API answered with an error. `code` is its machine code (e.g. `already_installed`)."""
+    """The store API answered with an error. `code` is its machine code (e.g. `already_installed`).
+    `status` is 0 and `code` is `unreachable` when no answer came (connection refused, timeout)."""
 
     def __init__(self, status: int, code: str, message: str):
         super().__init__(f"store API {status} {code}: {message}")
@@ -103,7 +104,10 @@ class StoreApi:
         self.client = client
 
     def _call(self, method: str, path: str, model: Any, **kwargs) -> Any:
-        response = self.client.request(method, path, **kwargs)
+        try:
+            response = self.client.request(method, path, **kwargs)
+        except httpx.TransportError as error:
+            raise StoreApiError(0, "unreachable", f"store API cannot be reached: {error}") from error
         if response.is_error:
             try:
                 detail = response.json()["detail"]

@@ -50,9 +50,11 @@ Returns the figures for the window (`hours`, default 24, 1 to 168; the page asks
 - A freezer with no energy rows in the window is listed with `null` in `energy_kwh`,
   `door_openings` and `avg_temperature_c`. It is never the outlier. The page shows an
   em dash (—) for these values.
-- `502` when the store API fails.
+- `502` when the store API fails, whether it answers with an error or cannot be reached at all.
 
 ## UI page
+
+Both the dashboard and this page show the service version (`version` of `GET /summary`) in a footer.
 
 `GET /energy` serves the screen (`static/energy.html`). The dashboard (`GET /`) links to
 it from its navigation. The page shows the store's 24-hour energy as a chart, a table per

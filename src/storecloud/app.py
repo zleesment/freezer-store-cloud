@@ -5,6 +5,7 @@ import time
 from collections.abc import Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
+from importlib.metadata import version as package_version
 from pathlib import Path
 from typing import Any, Literal
 
@@ -23,7 +24,7 @@ from storecloud.sync import sync_freezers
 log = logging.getLogger(__name__)
 STATIC = Path(__file__).parent / "static"
 Status = Literal["online", "offline"]
-VERSION = "0.2.0"
+VERSION = package_version("storecloud")
 
 
 class FreezerOut(BaseModel):
@@ -56,6 +57,7 @@ class Summary(BaseModel):
     software: dict[str, int]          # software version -> number of freezers
     last_sync: datetime | None
     sync_error: str | None            # why the last read of the store API failed, if it did
+    version: str                      # version of this service
 
 
 class DecisionOut(BaseModel):
@@ -209,6 +211,7 @@ def create_app(settings: Settings | None = None, store_api: StoreApi | None = No
             store=worker.store_name, freezers=len(freezers), online=online, offline=len(freezers) - online,
             alarms=sum(f.alarm for f in freezers), software=software,
             last_sync=_utc(worker.last_sync) if worker.last_sync else None, sync_error=worker.error,
+            version=VERSION,
         )
 
     @app.get("/software")

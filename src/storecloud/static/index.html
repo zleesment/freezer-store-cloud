@@ -30,6 +30,7 @@
        text-transform: uppercase; color: var(--mist); }
   main { padding: 0 24px 40px; max-width: 1200px; margin: 0 auto; }
   .muted { color: var(--mist); }
+  footer { max-width: 1200px; margin: 0 auto; padding: 0 24px 24px; font: 12px var(--mono); }
   .num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 
   /* Figures: one row of key numbers */
@@ -145,6 +146,7 @@
   <h2>Maintenance requests</h2>
   <div id="maintenance"></div>
 </main>
+<footer class="muted" id="version"></footer>
 <script>
 const el = (tag, cls, text) => {
   const node = document.createElement(tag);
@@ -205,6 +207,7 @@ async function refresh() {
     const [summary, freezers, decisions] = await Promise.all(
       ["/summary", "/freezers", "/maintenance-requests?limit=15"].map(u => fetch(u).then(r => r.json())));
     document.getElementById("store").textContent = summary.store || "Store";
+    document.getElementById("version").textContent = "Store cloud " + summary.version;
     document.getElementById("synced").textContent =
       summary.last_sync ? "read from the store at " + clock(summary.last_sync) : "waiting for the store…";
     const error = document.getElementById("error");

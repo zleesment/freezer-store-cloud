@@ -65,7 +65,7 @@ defrost warms it a little. Both are computed when the API is asked.
 | `GET /freezers?status=online\|offline` | Freezers with status, temperature, setpoint, door, defrost, software version, alarm |
 | `GET /freezers/{id}` | One freezer |
 | `GET /freezers/{id}/readings?limit=` | Readings, newest first |
-| `GET /summary` | Counts, software versions in use, time and error of the last pass |
+| `GET /summary` | Counts, software versions in use, time and error of the last pass, and `version` of the service (read from the installed package metadata) |
 | `GET /api/energy?hours=` | Energy and door openings per freezer, hourly store series, outlier freezer (`hours` 1–168, default 24; `502` if the store API fails) |
 | `GET /software` | Installable software, as listed by the store API |
 | `POST /rollouts` | Starts a rollout `{version, freezer_ids?}`: `201`; `404` version not installable, `422` unknown freezer, `409` another rollout running |
@@ -74,6 +74,8 @@ defrost warms it a little. Both are computed when the API is asked.
 | `GET /maintenance-requests?limit=` | Decided maintenance requests, newest first |
 | `GET /` | Dashboard |
 | `GET /energy` | Energy screen, linked from the dashboard |
+
+Both pages show the service version in a footer, read from `GET /summary`.
 
 ## The fake store
 

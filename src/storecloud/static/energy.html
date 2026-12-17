@@ -30,6 +30,7 @@
        text-transform: uppercase; color: var(--mist); }
   main { padding: 0 24px 40px; max-width: 1200px; margin: 0 auto; }
   .muted { color: var(--mist); }
+  footer { max-width: 1200px; margin: 0 auto; padding: 0 24px 24px; font: 12px var(--mono); }
   .num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
   header nav { margin-left: auto; }
   header nav a { color: var(--ice); text-decoration: none; font-weight: 600; }
@@ -92,6 +93,7 @@
   <h2>Freezers</h2>
   <div id="freezers"></div>
 </main>
+<footer class="muted" id="version"></footer>
 <script>
 const el = (tag, cls, text) => {
   const node = document.createElement(tag);
@@ -196,6 +198,10 @@ async function refresh() {
     document.getElementById("freezers").replaceChildren();
   }
 }
+
+fetch("/summary").then(r => r.json()).then(s => {
+  document.getElementById("version").textContent = "Store cloud " + s.version;
+}).catch(() => {});
 
 refresh();
 setInterval(refresh, 30000);

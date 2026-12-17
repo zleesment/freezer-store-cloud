@@ -91,7 +91,7 @@ def test_endpoint_reports_store_api_failure_as_502(clock):
 
 
 def test_version_is_0_2_0(app):
-    assert app.version == "0.2.0"
+    assert app.version == "0.2.0"   # read from the installed package metadata
 
 
 def test_freezer_without_rows_is_listed_with_no_values():
@@ -145,3 +145,23 @@ def test_energy_page_is_served(client):
 
 def test_dashboard_links_to_energy_page(client):
     assert 'href="/energy"' in client.get("/").text
+
+
+def test_endpoint_reports_unreachable_store_api_as_502(clock):
+    import socket
+
+    from fastapi.testclient import TestClient
+
+    from storecloud.app import create_app
+    from storecloud.config import Settings
+    from storecloud.storeapi import StoreApi, http_client
+
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    api = StoreApi(http_client(f"http://127.0.0.1:{port}/api/v1/stores/x", "token"))
+    app = create_app(Settings(_env_file=None, database_url="sqlite://"),
+                     store_api=api, clock=clock, background=False)
+    with TestClient(app) as client:
+        response = client.get("/api/energy")
+    assert response.status_code == 502
