@@ -21,7 +21,7 @@ except its own users, so it can run on a laptop.
 | `storeapi.py` | Data shapes of the store API and `StoreApi`, one method per call. |
 | `db.py` | Tables and `Database`, the only code that touches SQLAlchemy sessions. |
 | `sync.py` | Copies freezer states and new readings from the store API to the database. |
-| `maintenance.py` | Decides pending maintenance requests: checks the technician pass and the request. |
+| `maintenance.py` | Decides pending maintenance requests: verifies the technician pass against the store's key (signature, issuer, audience, expiry, technician) and checks the action and its value against the freezer manual's limits. |
 | `rollouts.py` | `Rollouts`: software rollouts kept in memory; sends installs and follows them in the store API. |
 | `app.py` | `create_app`, the HTTP API, the dashboard and `Worker`, the background loop. |
 | `static/index.html` | The dashboard: one page that reads the HTTP API. |
@@ -39,6 +39,13 @@ Every `POLL_INTERVAL_SECONDS` the `Worker` does one pass:
    send the decision to the store API and record it.
 3. `Rollouts.advance`: send the install for each pending freezer of the running rollout,
    then copy each sent install's state from the store API into the rollout.
+
+A request is approved only when its pass verifies and the request is well formed. The
+pass must be signed with the `algorithm` of `GET /technician-pass-key`, have the store's
+`issuer` and `audience`, a `sub` naming the technician, and an `exp` that has not passed
+on this service's clock. Unsigned passes (`alg: none`) and passes whose header picks
+another algorithm are rejected. Setpoints must be −30.0 to −12.0 °C and defrost durations
+5 to 60 whole minutes; anything else is rejected, as is a non-finite or boolean value.
 
 A failed pass is logged and shown as `sync_error` in `GET /summary`; the next pass
 tries again.
