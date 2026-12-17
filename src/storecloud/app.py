@@ -14,6 +14,7 @@ from pydantic import BaseModel
 
 from storecloud.config import Settings
 from storecloud.db import Database, Freezer
+from storecloud.energy import EnergyReport, summarise
 from storecloud.maintenance import Approver
 from storecloud.rollouts import Rollout, RolloutBusy, Rollouts
 from storecloud.storeapi import Software, StoreApi, StoreApiError, http_client
@@ -22,6 +23,7 @@ from storecloud.sync import sync_freezers
 log = logging.getLogger(__name__)
 STATIC = Path(__file__).parent / "static"
 Status = Literal["online", "offline"]
+VERSION = "0.2.0"
 
 
 class FreezerOut(BaseModel):
@@ -156,7 +158,7 @@ def create_app(settings: Settings | None = None, store_api: StoreApi | None = No
         yield
         worker.stop()
 
-    app = FastAPI(title="Store cloud", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="Store cloud", version=VERSION, lifespan=lifespan)
     app.state.db = db
     app.state.worker = worker
 
@@ -251,6 +253,14 @@ def create_app(settings: Settings | None = None, store_api: StoreApi | None = No
         if rollout is None:
             raise HTTPException(404, "unknown rollout")
         return _rollout_out(rollout)
+
+    @app.get("/api/energy")
+    def energy(hours: int = Query(24, ge=1, le=168)) -> EnergyReport:
+        """Energy use and door openings of the store over the last `hours` (store API `GET /energy`)."""
+        try:
+            return summarise(api.energy(hours), hours)
+        except StoreApiError as error:
+            raise HTTPException(502, str(error)) from error
 
     @app.get("/maintenance-requests")
     def maintenance_requests(limit: int = Query(50, ge=1, le=500)) -> list[DecisionOut]:
